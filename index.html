@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build & Drive</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: "Segoe UI", Arial, sans-serif; }
+  #stage {
+    position: absolute; left: 50%; top: 50%;
+    aspect-ratio: 3 / 2;
+    width: min(100vw, 150vh);
+    font-size: calc(min(100vw, 150vh) / 100); /* 1em = a pálya szélességének 1%-a */
+    transform: translate(-50%, -50%);
+    overflow: hidden; color: #fff;
+  }
+  .screen { position: absolute; inset: 0; display: none; }
+  .screen.active { display: block; }
+  .bg { width: 100%; height: 100%; display: block; user-select: none; -webkit-user-drag: none; }
+  .hit {
+    position: absolute; background: transparent; border: 0; padding: 0; cursor: pointer;
+    border-radius: 3%; transition: background .15s, transform .1s;
+  }
+  .hit:hover { background: rgba(255,255,255,.12); }
+  .hit:active { transform: scale(.97); }
+  .hit:focus-visible { outline: 3px solid #ffd54a; }
+
+  /* ---------- SHOP ---------- */
+  #shop .bg { filter: blur(.8em) brightness(.45); transform: scale(1.05); }
+  .hud {
+    position: absolute; top: 3.5em; right: 4em; display: flex; gap: 1em;
+  }
+  .coins {
+    display: flex; align-items: center; gap: .6em; padding: .5em 1.4em .5em .6em;
+    background: rgba(10,20,50,.75); border: .15em solid #3f6fd0; border-radius: 2em; font-weight: 800; font-size: 2.2em;
+  }
+  .coin {
+    width: 1.1em; height: 1.1em; border-radius: 50%; display: inline-block; flex: none;
+    background: radial-gradient(circle at 35% 30%, #fff3a0, #ffc21a 55%, #d98a00);
+    border: .12em solid #b86e00; box-sizing: border-box; position: relative;
+  }
+  .coin::after { content: "★"; position: absolute; inset: 0; display: grid; place-items: center; font-size: .6em; color: #b86e00; }
+
+  .panel {
+    position: absolute; left: 7.5%; top: 12.5%; width: 85%; height: 79%;
+    background: linear-gradient(#1c2f6b, #14214d);
+    border: .45em solid #3d7bff; border-radius: 3em;
+    box-shadow: 0 0 3em rgba(61,123,255,.6), inset 0 0 2em rgba(0,0,0,.4);
+    padding: 3.2em 2.6em 2.6em; box-sizing: border-box; display: flex; flex-direction: column; gap: 1.6em;
+  }
+  .title {
+    position: absolute; left: 50%; top: -3.2em; transform: translateX(-50%);
+    background: linear-gradient(#2a62c8, #1b3f8f); border: .4em solid #4a8cff; border-radius: 1.6em;
+    padding: .3em 2.6em; font-size: 4.2em; font-weight: 900; letter-spacing: .04em;
+    display: flex; align-items: center; gap: .4em; text-shadow: 0 .06em .1em rgba(0,0,0,.5); white-space: nowrap;
+  }
+  .close {
+    position: absolute; right: -1.6em; top: -2em; width: 6em; height: 6em; border-radius: 1.3em;
+    background: linear-gradient(#ff5a5a, #c41818); border: .35em solid #ffd0d0; color: #fff;
+    font-size: 1em; font-weight: 900; cursor: pointer; display: grid; place-items: center;
+    box-shadow: 0 .3em .8em rgba(0,0,0,.5);
+  }
+  .close:hover { filter: brightness(1.15); }
+  .close span { font-size: 4.4em; line-height: 1; }
+
+  .tabs { display: flex; gap: 1.2em; margin-top: 1.4em; }
+  .tab {
+    flex: 1; background: linear-gradient(#2c3c86, #1c2862); border: .3em solid #3a4fa8; border-radius: 1.5em;
+    color: #fff; font-weight: 800; font-size: 2.1em; padding: .5em 0 .45em; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: .15em;
+  }
+  .tab svg { width: 2.2em; height: 2.2em; }
+  .tab:hover { filter: brightness(1.2); }
+  .tab.on { background: linear-gradient(#ffd23a, #f0a000); border-color: #fff0a8; color: #3a2500; }
+
+  .list {
+    flex: 1; min-height: 0; overflow-y: auto; padding: .8em; display: flex; flex-direction: column; gap: .8em;
+    background: rgba(8,14,40,.55); border: .25em solid #2f4aa0; border-radius: 1.6em;
+    scrollbar-width: thick; scrollbar-color: #4a8cff #101a40;
+  }
+  .item {
+    display: flex; align-items: center; gap: 1.6em; padding: .7em 1.4em .7em 1.2em; flex: none;
+    background: rgba(30,45,100,.7); border: .22em solid #2d4190; border-radius: 1.3em;
+  }
+  .item.equipped { border-color: #ffd23a; box-shadow: 0 0 1.2em rgba(255,210,58,.45); }
+  .item .ico { width: 8em; height: 6em; flex: none; display: grid; place-items: center; }
+  .item .ico svg { width: 100%; height: 100%; }
+  .item .info { flex: 1; }
+  .item .name { font-size: 2.8em; font-weight: 800; }
+  .item .desc { font-size: 2.1em; color: #7fc8ff; font-weight: 600; }
+  .price {
+    display: flex; align-items: center; gap: .5em; font-size: 2.8em; font-weight: 800; min-width: 5.4em;
+    background: rgba(0,0,0,.28); border-radius: 1em; padding: .25em .6em .25em .4em;
+  }
+  .price .coin { font-size: 1em; }
+  .btn {
+    width: 8.6em; height: 4.6em; border-radius: 1.2em; border: .2em solid #0b3a10; cursor: pointer;
+    background: linear-gradient(#3fd24a, #168a20); color: #fff; font-weight: 900; font-size: 1.9em;
+    display: grid; place-items: center; text-shadow: 0 .06em .1em rgba(0,0,0,.5);
+  }
+  .btn svg { width: 2.2em; height: 2.2em; }
+  .btn:hover { filter: brightness(1.12); }
+  .btn.poor { background: linear-gradient(#777, #4a4a4a); border-color: #222; cursor: not-allowed; filter: none; }
+  .btn.equip { background: linear-gradient(#3b8dff, #1a4fb5); border-color: #0b2a66; }
+  .btn.on { background: linear-gradient(#ffd23a, #d89200); border-color: #7a5200; color: #3a2500; text-shadow: none; cursor: default; }
+
+  #toast {
+    position: absolute; left: 50%; bottom: 3%; transform: translateX(-50%) translateY(2em); opacity: 0;
+    background: rgba(0,0,0,.8); border: .15em solid #fff; border-radius: 2em; padding: .6em 2em;
+    font-size: 2.4em; font-weight: 700; transition: .25s; pointer-events: none;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%); }
+  #toast.bad { border-color: #ff6a6a; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <!-- KEZDŐKÉPERNYŐ -->
+  <section id="start" class="screen active">
+    <img class="bg" src="kepek/kezdo.png" alt="Build & Drive kezdőképernyő">
+    <button class="hit" aria-label="Shop" data-go="shop"
+            style="left:59.9%; top:25.9%; width:36.5%; height:15.6%"></button>
+    <!-- MŰHELY és BEÁLLÍTÁS később -->
+  </section>
+
+  <!-- SHOP -->
+  <section id="shop" class="screen">
+    <img class="bg" src="kepek/kezdo.png" alt="">
+    <div class="hud"><div class="coins"><span class="coin"></span><span id="coinCount">0</span></div></div>
+    <div class="panel">
+      <div class="title"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h3l2.5 12h11l2-8H6"/><circle cx="9" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/></svg>SHOP</div>
+      <button class="close" id="closeShop" aria-label="Bezárás"><span>✕</span></button>
+      <div class="tabs" id="tabs"></div>
+      <div class="list" id="list"></div>
+    </div>
+    <div id="toast"></div>
+  </section>
+</div>
+
+<script>
+/* ===== Adatok ===== */
+const CATS = [
+  { id: 'motor',   name: 'MOTOR' },
+  { id: 'kerek',   name: 'KERÉK' },
+  { id: 'spoiler', name: 'SPOILER' },
+  { id: 'futomu',  name: 'FUTÓMŰ' },
+  { id: 'nitro',   name: 'NITRO' },
+  { id: 'festes',  name: 'FESTÉS' },
+];
+const ITEMS = {
+  motor: [
+    { id: 'm1', name: 'Gyorsító motor', desc: '+10% végsebesség', price: 2000,  color: '#e33' },
+    { id: 'm2', name: 'Sportmotor',     desc: '+20% gyorsulás',   price: 4500,  color: '#2a8bff' },
+    { id: 'm3', name: 'Turbó motor',    desc: '+35% végsebesség', price: 7500,  color: '#ffc61a' },
+    { id: 'm4', name: 'Versenymotor',   desc: '+50% gyorsulás, +20% végsebesség', price: 12000, color: '#ff3b3b' },
+  ],
+  kerek: [
+    { id: 'k1', name: 'Sportkerék',     desc: '+10% kanyartapadás', price: 1500,  color: '#9aa7b8' },
+    { id: 'k2', name: 'Alukerék',       desc: '+15% kanyartapadás', price: 3200,  color: '#cfd8e3' },
+    { id: 'k3', name: 'Versenykerék',   desc: '+25% tapadás',       price: 6000,  color: '#ff8a1a' },
+    { id: 'k4', name: 'Karbon kerék',   desc: '+35% tapadás, -5% súly', price: 11000, color: '#3a3f4a' },
+  ],
+  spoiler: [
+    { id: 's1', name: 'Kis szárny',     desc: '+10% stabilitás',    price: 1200,  color: '#4caf50' },
+    { id: 's2', name: 'Sportspoiler',   desc: '+20% stabilitás',    price: 3000,  color: '#2a8bff' },
+    { id: 's3', name: 'GT szárny',      desc: '+30% lefelé nyomóerő', price: 5800, color: '#b04bff' },
+    { id: 's4', name: 'Karbon szárny',  desc: '+40% nyomóerő, +5% végsebesség', price: 9500, color: '#222' },
+  ],
+  futomu: [
+    { id: 'f1', name: 'Sportrugó',      desc: '+10% kormányozhatóság', price: 1800, color: '#ffb300' },
+    { id: 'f2', name: 'Állítható futómű', desc: '+20% kormányozhatóság', price: 4200, color: '#2a8bff' },
+    { id: 'f3', name: 'Versenyfutómű',  desc: '+30% stabilitás',    price: 8000,  color: '#ff3b3b' },
+  ],
+  nitro: [
+    { id: 'n1', name: 'Mini nitro',     desc: '+15% löket 3 mp-ig', price: 2500,  color: '#5ecbff' },
+    { id: 'n2', name: 'Nitro',          desc: '+30% löket 4 mp-ig', price: 5500,  color: '#2a8bff' },
+    { id: 'n3', name: 'Dupla nitro',    desc: '+40% löket 6 mp-ig', price: 10000, color: '#b04bff' },
+  ],
+  festes: [
+    { id: 'p1', name: 'Kék csíkos',     desc: 'Klasszikus kék',     price: 500,   color: '#1e66e0' },
+    { id: 'p2', name: 'Piros',          desc: 'Tűzpiros fényezés',  price: 800,   color: '#e02222' },
+    { id: 'p3', name: 'Zöld metál',     desc: 'Metálfényű zöld',    price: 1500,  color: '#1fb34a' },
+    { id: 'p4', name: 'Arany',          desc: 'Csillogó arany',     price: 6000,  color: '#ffc61a' },
+  ],
+};
+
+/* ===== Ikonok (SVG) ===== */
+const ICON = {
+  motor: c => `<svg viewBox="0 0 80 60"><rect x="14" y="22" width="52" height="28" rx="6" fill="#8d97a6" stroke="#2b3240" stroke-width="2.5"/><rect x="20" y="10" width="40" height="16" rx="4" fill="${c}" stroke="#2b3240" stroke-width="2.5"/><circle cx="12" cy="38" r="9" fill="#6c7585" stroke="#2b3240" stroke-width="2.5"/><circle cx="68" cy="38" r="7" fill="#6c7585" stroke="#2b3240" stroke-width="2.5"/><path d="M26 30v14M34 30v14M42 30v14M50 30v14" stroke="#3b4352" stroke-width="3"/></svg>`,
+  kerek: c => `<svg viewBox="0 0 80 60"><circle cx="40" cy="30" r="26" fill="#1c1f26" stroke="#000" stroke-width="2"/><circle cx="40" cy="30" r="17" fill="${c}" stroke="#2b3240" stroke-width="2"/><circle cx="40" cy="30" r="4" fill="#2b3240"/><path d="M40 13v34M23 30h34M28 18l24 24M52 18L28 42" stroke="#2b3240" stroke-width="2.5"/></svg>`,
+  spoiler: c => `<svg viewBox="0 0 80 60"><rect x="6" y="12" width="68" height="14" rx="6" fill="${c}" stroke="#2b3240" stroke-width="2.5"/><path d="M22 26v22M58 26v22" stroke="#2b3240" stroke-width="5"/><rect x="14" y="46" width="16" height="5" rx="2" fill="#2b3240"/><rect x="50" y="46" width="16" height="5" rx="2" fill="#2b3240"/></svg>`,
+  futomu: c => `<svg viewBox="0 0 80 60"><path d="M26 10l28 40" stroke="#2b3240" stroke-width="12" stroke-linecap="round"/><path d="M26 10l28 40" stroke="#c9d1dc" stroke-width="7" stroke-linecap="round"/><path d="M34 22l6-4 4 8-6 4zm6 10l6-4 4 8-6 4z" fill="${c}" stroke="#2b3240" stroke-width="2"/><circle cx="26" cy="10" r="6" fill="#8d97a6" stroke="#2b3240" stroke-width="2"/></svg>`,
+  nitro: c => `<svg viewBox="0 0 80 60"><rect x="28" y="16" width="24" height="38" rx="9" fill="${c}" stroke="#2b3240" stroke-width="2.5" transform="rotate(25 40 35)"/><rect x="32" y="6" width="10" height="12" rx="3" fill="#8d97a6" stroke="#2b3240" stroke-width="2.5" transform="rotate(25 40 35)"/><path d="M38 28l7 0-6 12 3 0" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/></svg>`,
+  festes: c => `<svg viewBox="0 0 80 60"><path d="M40 6C40 6 20 28 20 38a20 20 0 0 0 40 0C60 28 40 6 40 6z" fill="${c}" stroke="#2b3240" stroke-width="2.5"/><path d="M30 36a10 10 0 0 0 6 12" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7"/></svg>`,
+};
+const CART = `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h3l2.5 12h11l2-8H6"/><circle cx="9" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/></svg>`;
+
+/* ===== Állapot (mentés a böngészőben) ===== */
+const SAVE_KEY = 'buildAndDrive.save.v1';
+const defaults = { coins: 10000, owned: [], equipped: {} };
+let state = Object.assign({}, defaults, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'));
+const save = () => localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+let currentCat = 'motor';
+
+/* ===== Képernyőváltás ===== */
+function show(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id));
+  if (id === 'shop') render();
+}
+document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => show(b.dataset.go)));
+document.getElementById('closeShop').addEventListener('click', () => show('start'));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') show('start'); });
+
+/* ===== Shop ===== */
+const fmt = n => n.toLocaleString('hu-HU').replace(/ /g, ' ');
+const $ = id => document.getElementById(id);
+
+function render() {
+  $('coinCount').textContent = fmt(state.coins);
+  $('tabs').innerHTML = CATS.map(c =>
+    `<button class="tab ${c.id === currentCat ? 'on' : ''}" data-cat="${c.id}">${ICON[c.id](c.id === currentCat ? '#3a2500' : '#7fc8ff')}${c.name}</button>`).join('');
+  $('list').innerHTML = ITEMS[currentCat].map(it => {
+    const owned = state.owned.includes(it.id);
+    const eq = state.equipped[currentCat] === it.id;
+    let btn;
+    if (eq)         btn = `<button class="btn on" disabled>Felszerelve</button>`;
+    else if (owned) btn = `<button class="btn equip" data-act="equip" data-id="${it.id}">Felszerel</button>`;
+    else if (state.coins < it.price) btn = `<button class="btn poor" data-act="buy" data-id="${it.id}">${CART}</button>`;
+    else            btn = `<button class="btn" data-act="buy" data-id="${it.id}">${CART}</button>`;
+    return `<div class="item ${eq ? 'equipped' : ''}">
+      <div class="ico">${ICON[currentCat](it.color)}</div>
+      <div class="info"><div class="name">${it.name}</div><div class="desc">${it.desc}</div></div>
+      ${owned ? '' : `<div class="price"><span class="coin"></span>${fmt(it.price)}</div>`}
+      ${btn}
+    </div>`;
+  }).join('');
+}
+
+$('tabs').addEventListener('click', e => {
+  const t = e.target.closest('.tab'); if (!t) return;
+  currentCat = t.dataset.cat; render(); $('list').scrollTop = 0;
+});
+
+$('list').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const it = ITEMS[currentCat].find(i => i.id === b.dataset.id);
+  if (b.dataset.act === 'buy') {
+    if (state.coins < it.price) return toast(`Nincs elég érméd! Még ${fmt(it.price - state.coins)} kell.`, true);
+    state.coins -= it.price;
+    state.owned.push(it.id);
+    state.equipped[currentCat] = it.id; // vásárlás után rögtön fel is szereljük
+    toast(`${it.name} megvéve és felszerelve!`);
+  } else {
+    state.equipped[currentCat] = it.id;
+    toast(`${it.name} felszerelve.`);
+  }
+  save(); render();
+});
+
+let toastTimer;
+function toast(msg, bad) {
+  const t = $('toast'); t.textContent = msg; t.className = 'show' + (bad ? ' bad' : '');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = '', 1800);
+}
+</script>
+</body>
+</html>
