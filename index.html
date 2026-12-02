@@ -25,7 +25,7 @@
   .hit:active { transform: scale(.97); }
   .hit:focus-visible { outline: 3px solid #ffd54a; }
 
-  /* ---------- SHOP ---------- */
+  /* ---------- ALKATRÉSZEK ---------- */
   #shop .bg { filter: blur(.8em) brightness(.45); transform: scale(1.05); }
   .hud {
     position: absolute; top: 3.5em; right: 4em; display: flex; gap: 1em;
@@ -123,12 +123,11 @@
     <!-- MŰHELY és BEÁLLÍTÁS később -->
   </section>
 
-  <!-- SHOP -->
+  <!-- ALKATRÉSZEK -->
   <section id="shop" class="screen">
     <img class="bg" src="kepek/kezdo.png" alt="">
-    <div class="hud"><div class="coins"><span class="coin"></span><span id="coinCount">0</span></div></div>
     <div class="panel">
-      <div class="title"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h3l2.5 12h11l2-8H6"/><circle cx="9" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/></svg>SHOP</div>
+        <div class="title">ALKATRÉSZEK</div>
       <button class="close" id="closeShop" aria-label="Bezárás"><span>✕</span></button>
       <div class="tabs" id="tabs"></div>
       <div class="list" id="list"></div>
@@ -193,12 +192,20 @@ const ICON = {
   nitro: c => `<svg viewBox="0 0 80 60"><rect x="28" y="16" width="24" height="38" rx="9" fill="${c}" stroke="#2b3240" stroke-width="2.5" transform="rotate(25 40 35)"/><rect x="32" y="6" width="10" height="12" rx="3" fill="#8d97a6" stroke="#2b3240" stroke-width="2.5" transform="rotate(25 40 35)"/><path d="M38 28l7 0-6 12 3 0" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/></svg>`,
   festes: c => `<svg viewBox="0 0 80 60"><path d="M40 6C40 6 20 28 20 38a20 20 0 0 0 40 0C60 28 40 6 40 6z" fill="${c}" stroke="#2b3240" stroke-width="2.5"/><path d="M30 36a10 10 0 0 0 6 12" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7"/></svg>`,
 };
-const CART = `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h3l2.5 12h11l2-8H6"/><circle cx="9" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/></svg>`;
-
 /* ===== Állapot (mentés a böngészőben) ===== */
 const SAVE_KEY = 'buildAndDrive.save.v1';
-const defaults = { coins: 10000, owned: [], equipped: {} };
-let state = Object.assign({}, defaults, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'));
+const defaults = {
+  equipped: Object.fromEntries(CATS.map(cat => [cat.id, ITEMS[cat.id][0].id]))
+};
+let savedState = {};
+try {
+  savedState = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
+} catch {
+  savedState = {};
+}
+let state = {
+  equipped: Object.assign({}, defaults.equipped, savedState.equipped || {})
+};
 const save = () => localStorage.setItem(SAVE_KEY, JSON.stringify(state));
 let currentCat = 'motor';
 
@@ -211,26 +218,20 @@ document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', 
 document.getElementById('closeShop').addEventListener('click', () => show('start'));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') show('start'); });
 
-/* ===== Shop ===== */
-const fmt = n => n.toLocaleString('hu-HU').replace(/ /g, ' ');
+/* ===== Alkatrészek ===== */
 const $ = id => document.getElementById(id);
 
 function render() {
-  $('coinCount').textContent = fmt(state.coins);
   $('tabs').innerHTML = CATS.map(c =>
     `<button class="tab ${c.id === currentCat ? 'on' : ''}" data-cat="${c.id}">${ICON[c.id](c.id === currentCat ? '#3a2500' : '#7fc8ff')}${c.name}</button>`).join('');
   $('list').innerHTML = ITEMS[currentCat].map(it => {
-    const owned = state.owned.includes(it.id);
     const eq = state.equipped[currentCat] === it.id;
-    let btn;
-    if (eq)         btn = `<button class="btn on" disabled>Felszerelve</button>`;
-    else if (owned) btn = `<button class="btn equip" data-act="equip" data-id="${it.id}">Felszerel</button>`;
-    else if (state.coins < it.price) btn = `<button class="btn poor" data-act="buy" data-id="${it.id}">${CART}</button>`;
-    else            btn = `<button class="btn" data-act="buy" data-id="${it.id}">${CART}</button>`;
+    const btn = eq
+      ? `<button class="btn on" disabled>Felszerelve</button>`
+      : `<button class="btn equip" data-act="equip" data-id="${it.id}">Felszerel</button>`;
     return `<div class="item ${eq ? 'equipped' : ''}">
       <div class="ico">${ICON[currentCat](it.color)}</div>
       <div class="info"><div class="name">${it.name}</div><div class="desc">${it.desc}</div></div>
-      ${owned ? '' : `<div class="price"><span class="coin"></span>${fmt(it.price)}</div>`}
       ${btn}
     </div>`;
   }).join('');
@@ -244,13 +245,7 @@ $('tabs').addEventListener('click', e => {
 $('list').addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const it = ITEMS[currentCat].find(i => i.id === b.dataset.id);
-  if (b.dataset.act === 'buy') {
-    if (state.coins < it.price) return toast(`Nincs elég érméd! Még ${fmt(it.price - state.coins)} kell.`, true);
-    state.coins -= it.price;
-    state.owned.push(it.id);
-    state.equipped[currentCat] = it.id; // vásárlás után rögtön fel is szereljük
-    toast(`${it.name} megvéve és felszerelve!`);
-  } else {
+  if (b.dataset.act === 'equip') {
     state.equipped[currentCat] = it.id;
     toast(`${it.name} felszerelve.`);
   }
